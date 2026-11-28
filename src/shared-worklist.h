@@ -31,11 +31,19 @@ struct shared_worklist_buf {
 
 static const size_t shared_worklist_release_byte_threshold = 256 * 1024;
 
+// The minimum buffer size may be smaller than the page size (e.g. 16 kB
+// on macOS/arm64), so round the mapping up to a whole number of pages.
+static inline size_t
+shared_worklist_buf_mapped_size(unsigned log_size) {
+  return align_up((1 << log_size) * sizeof(uintptr_t),
+                  gc_platform_page_size());
+}
+
 static int
 shared_worklist_buf_init(struct shared_worklist_buf *buf, unsigned log_size) {
   ASSERT(log_size >= shared_worklist_buf_min_log_size);
   ASSERT(log_size <= shared_worklist_buf_max_log_size);
-  size_t size = (1 << log_size) * sizeof(uintptr_t);
+  size_t size = shared_worklist_buf_mapped_size(log_size);
   void *mem = gc_platform_acquire_memory(size, 0);
   if (!mem) {
     perror("Failed to grow work-stealing dequeue");
@@ -68,7 +76,8 @@ shared_worklist_buf_release(struct shared_worklist_buf *buf) {
 static void
 shared_worklist_buf_destroy(struct shared_worklist_buf *buf) {
   if (buf->data) {
-    gc_platform_release_memory(buf->data, shared_worklist_buf_byte_size(buf));
+    gc_platform_release_memory(buf->data,
+                               shared_worklist_buf_mapped_size(buf->log_size));
     buf->data = NULL;
     buf->log_size = 0;
     buf->size = 0;
