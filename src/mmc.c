@@ -43,7 +43,7 @@ struct gc_heap {
   pthread_cond_t collector_cond;
   pthread_cond_t mutator_cond;
   size_t size;
-  size_t total_allocated_bytes_at_last_gc;
+  uint64_t total_allocated_bytes_at_last_gc;
   size_t size_at_last_gc;
   int collecting;
   int check_pending_ephemerons;

@@ -46,7 +46,7 @@ struct gc_heap {
   pthread_cond_t collector_cond;
   pthread_cond_t mutator_cond;
   size_t size;
-  size_t total_allocated_bytes_at_last_gc;
+  uint64_t total_allocated_bytes_at_last_gc;
   int collecting;
 #if GC_GENERATIONAL
   int is_minor_collection;
