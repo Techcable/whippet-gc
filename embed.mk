@@ -58,6 +58,8 @@ $(GC_OBJDIR): ; $(GC_V)mkdir -p $@
 
 $(GC_OBJDIR)gc-platform.o: $(GC_BASE)src/gc-platform-$(GC_PLATFORM).c | $(GC_OBJDIR)
 	$(GC_COMPILE) -c $<
+$(GC_OBJDIR)gc-platform-posix.o: $(GC_BASE)src/gc-platform-posix.c | $(GC_OBJDIR)
+	$(GC_COMPILE) -c $<
 $(GC_OBJDIR)gc-stack.o: $(GC_BASE)src/gc-stack.c | $(GC_OBJDIR)
 	$(GC_COMPILE) -c $<
 $(GC_OBJDIR)gc-options.o: $(GC_BASE)src/gc-options.c | $(GC_OBJDIR)
@@ -127,7 +129,7 @@ GC_LIBS             = $(call gc_libs,$(GC_COLLECTOR)) -lpthread $(GC_TRACEPOINT_
 $(GC_OBJDIR)gc-impl.o: $(GC_BASE)src/$(call gc_impl,$(GC_COLLECTOR)) | $(GC_OBJDIR)
 	$(GC_COMPILE) $(GC_IMPL_CFLAGS) $(GC_EMBEDDER_CPPFLAGS) -c $<
 
-GC_OBJS=$(foreach O,gc-platform.o gc-stack.o gc-options.o gc-tracepoint.o gc-ephemeron.o gc-finalizer.o gc-impl.o,$(GC_OBJDIR)$(O))
+GC_OBJS=$(foreach O,gc-platform.o gc-platform-posix.o gc-stack.o gc-options.o gc-tracepoint.o gc-ephemeron.o gc-finalizer.o gc-impl.o,$(GC_OBJDIR)$(O))
 
 $(GC_OBJDIR)libwhippet.a: $(GC_OBJS)
 	$(GC_V)$(GC_AR) rcs $@ $^

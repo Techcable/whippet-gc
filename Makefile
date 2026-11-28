@@ -75,6 +75,8 @@ include $(wildcard .deps/*)
 
 obj/gc-platform.o: src/gc-platform-$(PLATFORM).c | .deps obj
 	$(COMPILE) -c $<
+obj/gc-platform-posix.o: src/gc-platform-posix.c | .deps obj
+	$(COMPILE) -c $<
 obj/gc-stack.o: src/gc-stack.c | .deps obj
 	$(COMPILE) -c $<
 obj/gc-options.o: src/gc-options.c | .deps obj
@@ -140,7 +142,7 @@ obj/$(1).$(2).gc.o: src/$(call gc_impl,$(2)) | .deps obj
 	$$(COMPILE) $(call gc_cppflags,$(2)) $(call gc_impl_cflags,$(2)) -DGC_EMBEDDER=\"../benchmarks/$(1)-embedder.h\" -c $$<
 obj/$(1).$(2).o: benchmarks/$(1).c | .deps obj
 	$$(COMPILE) $(call gc_cppflags,$(2)) -c $$<
-bin/$(1).$(2): obj/$(1).$(2).gc.o obj/$(1).$(2).o obj/gc-stack.o obj/gc-options.o obj/gc-platform.o obj/gc-tracepoint.o obj/$(1).gc-ephemeron.o obj/$(1).gc-finalizer.o | bin
+bin/$(1).$(2): obj/$(1).$(2).gc.o obj/$(1).$(2).o obj/gc-stack.o obj/gc-options.o obj/gc-platform.o obj/gc-platform-posix.o obj/gc-tracepoint.o obj/$(1).gc-ephemeron.o obj/$(1).gc-finalizer.o | bin
 	$$(LINK) $$^ $(call gc_libs,$(2))
 endef
 

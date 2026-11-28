@@ -97,6 +97,7 @@ libwhippet_la_SOURCES = \
   %D%/src/gc-lock.h \
   %D%/src/gc-options-internal.h \
   %D%/src/gc-options.c \
+  %D%/src/gc-platform-posix.c \
   %D%/src/gc-platform.h \
   %D%/src/gc-stack.c \
   %D%/src/gc-stack.h \
