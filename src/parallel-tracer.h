@@ -22,14 +22,6 @@
 #define LOG(...) do { } while (0)
 #endif
 
-enum trace_worker_state {
-  TRACE_WORKER_STOPPED,
-  TRACE_WORKER_IDLE,
-  TRACE_WORKER_TRACING,
-  TRACE_WORKER_STOPPING,
-  TRACE_WORKER_DEAD
-};
-
 struct gc_heap;
 struct gc_trace_worker {
   struct gc_heap *heap;
@@ -37,8 +29,6 @@ struct gc_trace_worker {
   size_t id;
   size_t steal_id;
   pthread_t thread;
-  enum trace_worker_state state;
-  pthread_mutex_t lock;
   struct shared_worklist shared;
   struct gc_trace_worker_data *data;
 };
@@ -52,9 +42,11 @@ gc_trace_worker_data(struct gc_trace_worker *worker) {
 
 struct gc_tracer {
   struct gc_heap *heap;
-  size_t active_tracers;
   size_t worker_count;
-  long epoch;
+  // Protected by lock. Helpers can enter an open trace once per epoch.
+  size_t active_helpers;
+  int trace_open;
+  unsigned long epoch;
   pthread_mutex_t lock;
   pthread_cond_t cond;
   int trace_roots_only;
@@ -70,8 +62,6 @@ trace_worker_init(struct gc_trace_worker *worker, struct gc_heap *heap,
   worker->id = id;
   worker->steal_id = 0;
   worker->thread = 0;
-  worker->state = TRACE_WORKER_STOPPED;
-  pthread_mutex_init(&worker->lock, NULL);
   worker->data = NULL;
   return shared_worklist_init(&worker->shared);
 }
@@ -82,16 +72,18 @@ static void*
 trace_worker_thread(void *data) {
   struct gc_trace_worker *worker = data;
   struct gc_tracer *tracer = worker->tracer;
-  long trace_epoch = 0;
+  unsigned long trace_epoch = 0;
 
-  pthread_mutex_lock(&worker->lock);
+  pthread_mutex_lock(&tracer->lock);
   while (1) {
-    long epoch = gc_atomic_load(&tracer->epoch);
-    if (trace_epoch != epoch) {
-      trace_epoch = epoch;
-      trace_worker_trace(worker);
-    }
-    pthread_cond_wait(&tracer->cond, &worker->lock);
+    while (!tracer->trace_open || trace_epoch == tracer->epoch)
+      pthread_cond_wait(&tracer->cond, &tracer->lock);
+    trace_epoch = tracer->epoch;
+    tracer->active_helpers++;
+    pthread_mutex_unlock(&tracer->lock);
+    trace_worker_trace(worker);
+    pthread_mutex_lock(&tracer->lock);
+    tracer->active_helpers--;
   }
   return NULL;
 }
@@ -110,7 +102,8 @@ static int
 gc_tracer_init(struct gc_tracer *tracer, struct gc_heap *heap,
                size_t parallelism) {
   tracer->heap = heap;
-  tracer->active_tracers = 0;
+  tracer->active_helpers = 0;
+  tracer->trace_open = 0;
   tracer->epoch = 0;
   tracer->trace_roots_only = 0;
   pthread_mutex_init(&tracer->lock, NULL);
@@ -126,7 +119,6 @@ gc_tracer_init(struct gc_tracer *tracer, struct gc_heap *heap,
   for (size_t i = 1; i < desired_worker_count; i++) {
     if (!trace_worker_init(&tracer->workers[i], heap, tracer, i))
       break;
-    pthread_mutex_lock(&tracer->workers[i].lock);
     if (trace_worker_spawn(&tracer->workers[i]))
       tracer->worker_count++;
     else
@@ -149,21 +141,22 @@ gc_tracer_add_root(struct gc_tracer *tracer, struct gc_root root) {
   root_worklist_push(&tracer->roots, root);
 }
 
+// Caller holds tracer->lock.
 static inline void
 tracer_unpark_all_workers(struct gc_tracer *tracer) {
-  long old_epoch = gc_atomic_fetch_add(&tracer->epoch, 1);
-  long epoch = old_epoch + 1;
-  DEBUG("starting trace; %zu workers; epoch=%ld\n", tracer->worker_count,
-        epoch);
+  tracer->epoch++;
+  DEBUG("starting trace; %zu workers; epoch=%lu\n", tracer->worker_count,
+        tracer->epoch);
   GC_TRACEPOINT(trace_unpark_all);
   pthread_cond_broadcast(&tracer->cond);
 }
 
 static inline void
 tracer_maybe_unpark_workers(struct gc_tracer *tracer) {
-  size_t active = gc_atomic_load(&tracer->active_tracers);
-  if (active < tracer->worker_count)
+  pthread_mutex_lock(&tracer->lock);
+  if (tracer->active_helpers + 1 < tracer->worker_count)
     tracer_unpark_all_workers(tracer);
+  pthread_mutex_unlock(&tracer->lock);
 }
 
 static inline void
@@ -218,7 +211,7 @@ trace_worker_can_steal_from_any(struct gc_trace_worker *worker,
   return 0;
 }
 
-static size_t
+static int
 trace_worker_should_continue(struct gc_trace_worker *worker, size_t spin_count) {
   // Helper workers should park themselves immediately if they have no work.
   if (worker->id != 0)
@@ -226,35 +219,20 @@ trace_worker_should_continue(struct gc_trace_worker *worker, size_t spin_count) 
 
   struct gc_tracer *tracer = worker->tracer;
 
-  if (gc_atomic_load(&tracer->active_tracers) != 1) {
-    LOG("checking for termination: tracers active, spinning #%zu\n", spin_count);
-    yield_for_spin(spin_count);
-    return 1;
-  }
-
-  // All trace workers have exited except us, the main worker.  We are
-  // probably done, but we need to synchronize to be sure that there is no
-  // work pending, for example if a worker had a spurious wakeup.  Skip
-  // worker 0 (the main worker).
-
+  // Close the trace under the same lock helpers use to enter it. A
+  // delayed wakeup can then never race the reset of the root worklist.
   GC_TRACEPOINT(trace_check_termination_begin);
-  size_t locked = 1;
-  while (locked < tracer->worker_count) {
-    if (pthread_mutex_trylock(&tracer->workers[locked].lock) == 0)
-      locked++;
-    else
-      break;
-  }
-  int done = (locked == tracer->worker_count) &&
-    !trace_worker_can_steal_from_any(worker, tracer);
+  pthread_mutex_lock(&tracer->lock);
+  int done = !tracer->active_helpers &&
+    (tracer->trace_roots_only || !trace_worker_can_steal_from_any(worker, tracer));
+  if (done)
+    tracer->trace_open = 0;
+  pthread_mutex_unlock(&tracer->lock);
   GC_TRACEPOINT(trace_check_termination_end);
-
   if (done)
     return 0;
-  while (locked > 1)
-    pthread_mutex_unlock(&tracer->workers[--locked].lock);
 
-  LOG("checking for termination: failed to lock, spinning #%zu\n", spin_count);
+  LOG("checking for termination: work pending, spinning #%zu\n", spin_count);
   yield_for_spin(spin_count);
   return 1;
 }
@@ -277,7 +255,6 @@ trace_with_data(struct gc_tracer *tracer,
                 struct gc_heap *heap,
                 struct gc_trace_worker *worker,
                 struct gc_trace_worker_data *data) {
-  gc_atomic_fetch_add(&tracer->active_tracers, 1);
   worker->data = data;
 
   LOG("tracer #%zu: running trace loop\n", worker->id);
@@ -300,12 +277,10 @@ trace_with_data(struct gc_tracer *tracer,
     // Unlike the full trace where work is generated during the trace, a
     // roots-only trace consumes work monotonically; any object enqueued as a
     // result of marking roots isn't ours to deal with.  However we do need to
-    // synchronize with remote workers to ensure they have completed their
-    // work items.
-    if (worker->id == 0) {
-      for (size_t i = 1; i < tracer->worker_count; i++)
-        pthread_mutex_lock(&tracer->workers[i].lock);
-    }
+    // wait for helper workers to finish the roots they took.
+    size_t spin_count = 0;
+    while (trace_worker_should_continue(worker, spin_count++))
+      ;
   } else {
     LOG("tracer #%zu: tracing objects\n", worker->id);
     GC_TRACEPOINT(trace_objects_begin);
@@ -332,7 +307,6 @@ trace_with_data(struct gc_tracer *tracer,
   }
 
   worker->data = NULL;
-  gc_atomic_fetch_sub(&tracer->active_tracers, 1);
 }
 
 static void
@@ -352,8 +326,8 @@ static inline void
 gc_tracer_trace(struct gc_tracer *tracer) {
   LOG("starting trace; %zu workers\n", tracer->worker_count);
 
-  for (int i = 1; i < tracer->worker_count; i++)
-    pthread_mutex_unlock(&tracer->workers[i].lock);
+  pthread_mutex_lock(&tracer->lock);
+  tracer->trace_open = 1;
 
   if (gc_tracer_should_parallelize(tracer)) {
     LOG("waking workers\n");
@@ -361,6 +335,7 @@ gc_tracer_trace(struct gc_tracer *tracer) {
   } else {
     LOG("starting in local-only mode\n");
   }
+  pthread_mutex_unlock(&tracer->lock);
 
   trace_worker_trace(&tracer->workers[0]);
   root_worklist_reset(&tracer->roots);
@@ -378,7 +353,7 @@ gc_tracer_trace_roots(struct gc_tracer *tracer) {
   tracer->trace_roots_only = 0;
   GC_TRACEPOINT(trace_roots_end);
   
-  GC_ASSERT_EQ(gc_atomic_load(&tracer->active_tracers), 0);
+  GC_ASSERT_EQ(tracer->active_helpers, 0);
   LOG("roots-only trace finished\n");
 }
 
