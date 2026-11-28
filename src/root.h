@@ -15,6 +15,7 @@ enum gc_root_kind {
   GC_ROOT_KIND_MUTATOR,
   GC_ROOT_KIND_CONSERVATIVE_EDGES,
   GC_ROOT_KIND_CONSERVATIVE_POSSIBLY_INTERIOR_EDGES,
+  GC_ROOT_KIND_GLOBAL_CONSERVATIVE_EDGES,
   GC_ROOT_KIND_RESOLVED_EPHEMERONS,
   GC_ROOT_KIND_EDGE,
   GC_ROOT_KIND_EDGE_BUFFER,
@@ -56,6 +57,12 @@ gc_root_conservative_edges(uintptr_t lo_addr, uintptr_t hi_addr,
     : GC_ROOT_KIND_CONSERVATIVE_EDGES;
   struct gc_root ret = { kind };
   ret.range = (struct extent_range) {lo_addr, hi_addr};
+  return ret;
+}
+
+static inline struct gc_root
+gc_root_global_conservative_edges(void) {
+  struct gc_root ret = { GC_ROOT_KIND_GLOBAL_CONSERVATIVE_EDGES };
   return ret;
 }
 

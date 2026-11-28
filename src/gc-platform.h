@@ -13,11 +13,15 @@ struct gc_heap;
 
 GC_INTERNAL void gc_platform_init(void);
 GC_INTERNAL uintptr_t gc_platform_current_thread_stack_base(void);
+
+// Call VISIT on each range of the program's global data that may hold
+// pointers into the heap.  A range is only guaranteed to stay mapped
+// until VISIT returns, as the code that owns it may be unloaded
+// concurrently, so VISIT must read it then rather than save it for later.
+typedef void (*gc_global_root_visitor)(uintptr_t start, uintptr_t end,
+                                       struct gc_heap *heap, void *data);
 GC_INTERNAL
-void gc_platform_visit_global_conservative_roots(void (*f)(uintptr_t start,
-                                                           uintptr_t end,
-                                                           struct gc_heap *heap,
-                                                           void *data),
+void gc_platform_visit_global_conservative_roots(gc_global_root_visitor visit,
                                                  struct gc_heap *heap,
                                                  void *data);
 GC_INTERNAL int gc_platform_processor_count(void);
