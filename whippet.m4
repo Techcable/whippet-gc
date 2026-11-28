@@ -45,6 +45,7 @@ AC_DEFUN([WHIPPET_ENABLE_LTO],
  
 AC_DEFUN([WHIPPET_PKG_PLATFORM],
  [# Detect the target system
+  AC_REQUIRE([AC_CANONICAL_HOST])
   AC_MSG_CHECKING([which platform support library the garbage collector should use])
   case "$host_os" in
     *linux-gnu*)
