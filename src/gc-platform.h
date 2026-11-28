@@ -11,6 +11,9 @@
 
 struct gc_heap;
 
+// Collectors that use global conservative roots call this once, from
+// gc_init and before spawning any threads, ahead of any call to
+// gc_platform_visit_global_conservative_roots.
 GC_INTERNAL void gc_platform_init(void);
 GC_INTERNAL uintptr_t gc_platform_current_thread_stack_base(void);
 

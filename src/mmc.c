@@ -1357,6 +1357,9 @@ gc_init(const struct gc_options *options, struct gc_stack_addr stack_base,
         struct gc_heap **heap, struct gc_mutator **mut,
         struct gc_event_listener event_listener,
         void *event_listener_data) {
+  if (gc_has_global_conservative_roots())
+    gc_platform_init();
+
   GC_ASSERT_EQ(gc_allocator_small_granule_size(), NOFL_GRANULE_SIZE);
   GC_ASSERT_EQ(gc_allocator_large_threshold(), LARGE_OBJECT_THRESHOLD);
   GC_ASSERT_EQ(gc_allocator_allocation_pointer_offset(),
