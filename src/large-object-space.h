@@ -2,7 +2,7 @@
 #define LARGE_OBJECT_SPACE_H
 
 #include <pthread.h>
-#include <malloc.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

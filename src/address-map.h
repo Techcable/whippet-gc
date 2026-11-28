@@ -1,7 +1,7 @@
 #ifndef ADDRESS_MAP_H
 #define ADDRESS_MAP_H
 
-#include <malloc.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
