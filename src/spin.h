@@ -4,9 +4,19 @@
 #include <sched.h>
 #include <unistd.h>
 
+static inline void cpu_relax(void) {
+#if defined(__x86_64__) || defined(__i386__)
+  __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm64__)
+  __asm__ __volatile__("yield" ::: "memory");
+#else
+  __asm__ __volatile__("" ::: "memory");
+#endif
+}
+
 static inline void yield_for_spin(size_t spin_count) {
   if (spin_count < 10)
-    __builtin_ia32_pause();
+    cpu_relax();
   else if (spin_count < 20)
     sched_yield();
   else
