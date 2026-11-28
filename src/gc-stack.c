@@ -42,7 +42,13 @@ void gc_stack_init(struct gc_stack *stack, struct gc_stack_addr base) {
 
 void gc_stack_capture_hot(struct gc_stack *stack) {
   stack->hot = capture_current_thread_hot_stack_addr();
+#ifdef __APPLE__
+  // On Darwin, setjmp also saves the signal mask, which costs a
+  // syscall; we only need the callee-saved registers.
+  _setjmp(stack->registers);
+#else
   setjmp(stack->registers);
+#endif
   GC_ASSERT(stack->hot.addr HOTTER_THAN stack->cold.addr);
 }
 
