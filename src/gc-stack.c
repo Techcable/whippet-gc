@@ -73,7 +73,8 @@ void gc_stack_visit(struct gc_stack *stack,
   {
     uintptr_t low = (uintptr_t)stack->registers;
     GC_ASSERT(low == align_down(low, sizeof(uintptr_t)));
-    uintptr_t high = low + sizeof(jmp_buf);
+    // Some jmp_buf layouts, e.g. x86_64 Darwin's, end with a partial word.
+    uintptr_t high = align_down(low + sizeof(jmp_buf), sizeof(uintptr_t));
     DEBUG("found mutator register roots for %p: [%p,%p)\n", stack,
           (void*)low, (void*)high);
     visit(low, high, heap, data);
