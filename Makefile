@@ -64,7 +64,7 @@ LDFLAGS  = -lpthread $(LTO_LDFLAGS) $(TRACEPOINT_LIBS)
 DEPFLAGS = -MMD -MP -MF $(@:obj/%.o=.deps/%.d)
 COMPILE  = $(CC) $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) -o $@
 LINK     = $(CC) $(LDFLAGS) -o $@
-PLATFORM = gnu-linux
+PLATFORM = $(if $(filter Darwin,$(shell uname -s)),darwin,gnu-linux)
 
 ALL_TESTS = $(foreach COLLECTOR,$(COLLECTORS),$(addsuffix .$(COLLECTOR),$(TESTS)))
 

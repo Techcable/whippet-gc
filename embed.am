@@ -30,6 +30,7 @@
 #     AM_CONDITIONAL(WHIPPET_COLLECTOR_BDW, 0)
 #     AM_CONDITIONAL(WHIPPET_COLLECTOR_MMC, 1)
 #     AM_CONDITIONAL(WHIPPET_PLATFORM_GNU_LINUX, 1)
+#     AM_CONDITIONAL(WHIPPET_PLATFORM_DARWIN, 0)
 #
 # Then there are other conditionals for compilation options:
 #
@@ -121,6 +122,9 @@ libwhippet_la_SOURCES = \
 
 if WHIPPET_PLATFORM_GNU_LINUX
 libwhippet_la_SOURCES += %D%/src/gc-platform-gnu-linux.c
+endif
+if WHIPPET_PLATFORM_DARWIN
+libwhippet_la_SOURCES += %D%/src/gc-platform-darwin.c
 endif
 
 WHIPPET_CPPFLAGS_bdw = -DGC_CONSERVATIVE_ROOTS=1 -DGC_CONSERVATIVE_TRACE=1

@@ -51,11 +51,16 @@ AC_DEFUN([WHIPPET_PKG_PLATFORM],
       AC_MSG_RESULT(gnu-linux)
       whippet_platform=gnu-linux
       ;;
+    darwin*)
+      AC_MSG_RESULT(darwin)
+      whippet_platform=darwin
+      ;;
     *)
       AC_MSG_ERROR([unsupported host OS: $host_os])
       ;;
   esac
-  AM_CONDITIONAL(WHIPPET_PLATFORM_GNU_LINUX, [test "$whippet_platform" = gnu-linux])])
+  AM_CONDITIONAL(WHIPPET_PLATFORM_GNU_LINUX, [test "$whippet_platform" = gnu-linux])
+  AM_CONDITIONAL(WHIPPET_PLATFORM_DARWIN, [test "$whippet_platform" = darwin])])
 
 AC_DEFUN([WHIPPET_PKG_TRACING],
  [WHIPPET_TRACING_DEFAULT="m4_default([$1], [auto])"

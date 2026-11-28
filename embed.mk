@@ -43,14 +43,17 @@ GC_GCC      = $(if $(findstring gcc,$(shell $(GC_CC) --version)),1,0)
 GC_CLANG    = $(if $(findstring clang,$(shell $(GC_CC) --version)),1,0)
 GC_LTO_CFLAGS = $(GC_LTO_CFLAGS_GCC_$(GC_GCC)) $(GC_LTO_CFLAGS_CLANG_$(GC_CLANG))
 GC_LTO_LDFLAGS = $(GC_LTO_LDFLAGS_GCC_$(GC_GCC)) $(GC_LTO_LDFLAGS_CLANG_$(GC_CLANG))
-GC_AR       ?= $(subst clang,llvm,$(GC_CC))-ar
+GC_PLATFORM = $(if $(filter Darwin,$(shell uname -s)),darwin,gnu-linux)
+# Apple's ar handles LLVM bitcode (for LTO) natively.
+GC_AR_darwin    = ar
+GC_AR_gnu-linux = $(subst clang,llvm,$(GC_CC))-ar
+GC_AR       ?= $(GC_AR_$(GC_PLATFORM))
 GC_CFLAGS   = -Wall $(GC_LTO_CFLAGS) -fno-strict-aliasing -fvisibility=hidden -Wno-unused $(GC_BUILD_CFLAGS)
 GC_CPPFLAGS = -I$(GC_BASE)api $(GC_TRACEPOINT_CPPFLAGS) $(GC_BUILD_CPPFLAGS)
 GC_LDFLAGS  = $(GC_LTO_LDFLAGS)
 GC_DEPFLAGS = 
 GC_COMPILE  = $(GC_V)$(GC_CC) $(GC_CFLAGS) $(GC_CPPFLAGS) $(GC_DEPFLAGS) -o $@
 GC_LINK     = $(GC_V)$(GC_CC) $(GC_LDFLAGS) -o $@
-GC_PLATFORM = gnu-linux
 GC_OBJDIR   ?=
 GC_EMBEDDER_CPPFLAGS += -DGC_EMBEDDER=\"$(abspath $(GC_EMBEDDER_H))\"
 
