@@ -88,7 +88,7 @@ GC_CPPFLAGS_pcc    = -DGC_PRECISE_ROOTS=1 -DGC_PARALLEL=1
 GC_LIBS_pcc        = -lm
 
 GC_STEM_generational_pcc   = $(GC_STEM_pcc)
-GC_CFLAGS_generational_pcc = $(GC_CFLAGS_pcc) -DGC_GENERATIONAL=1
+GC_CPPFLAGS_generational_pcc = $(GC_CPPFLAGS_pcc) -DGC_GENERATIONAL=1
 GC_LIBS_generational_pcc   = $(GC_LIBS_pcc)
 
 define mmc_variant
